@@ -5,7 +5,7 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{
     Block, BorderType, Borders, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState,
-    StatefulWidget,
+    StatefulWidget, Wrap,
 };
 
 use crate::config::TuiConfig;
@@ -16,6 +16,7 @@ use crate::spec::CommandPath;
 
 use super::screen::ScreenView;
 use super::styles::{self, SidebarRowState};
+use super::text_fit::{ellipsize, ellipsize_start};
 
 pub(crate) fn populate_layout(area: Rect, vm: &ScreenView<'_>, frame_layout: &mut FrameLayout) {
     frame_layout.sidebar = Some(area);
@@ -82,6 +83,9 @@ pub(crate) fn render_sidebar(
     render_search(frame, ui, config, search_area, search_focused);
 
     let list_view = SidebarListView::new(ui, vm, list_area);
+    if vm.tree_rows.is_empty() && !ui.search_query.is_empty() {
+        render_no_matches(frame, config, list_area, &ui.search_query);
+    }
     render_rows(frame, selected_path, config, vm, list_view, sidebar_focused);
     render_scrollbar(frame, config, list_view, vm.tree_rows.len(), panel_focused);
 }
@@ -152,38 +156,67 @@ fn render_search(
             .fg(config.theme.text);
     }
 
-    let search_text = if search_focused && ui.search_query.is_empty() {
-        String::new()
-    } else if ui.search_query.is_empty() {
-        " ⌕  Search commands ".to_string()
-    } else {
-        ui.search_query.clone()
-    };
     let block = Block::default()
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(styles::field_border(config, search_focused, false));
+    let inner = block.inner(search_area);
+    let search_text = if search_focused && ui.search_query.is_empty() {
+        String::new()
+    } else if ui.search_query.is_empty() {
+        ellipsize(" ⌕  Search commands ", inner.width)
+    } else {
+        // Keep the end of a long query in view, leaving a cell for the cursor
+        // after it while the box is focused.
+        let width = inner.width.saturating_sub(u16::from(search_focused));
+        ellipsize_start(&ui.search_query, width)
+    };
+    let cursor_col = u16::try_from(Span::raw(search_text.as_str()).width()).unwrap_or(u16::MAX);
     let search =
         Paragraph::new(Line::from(Span::styled(search_text, search_text_style))).block(block);
     frame.render_widget(search, search_area);
     if search_focused {
-        place_search_cursor(frame, search_area, &ui.search_query);
+        place_search_cursor(frame, inner, cursor_col);
     }
 }
 
-fn place_search_cursor(frame: &mut Frame<'_>, area: Rect, query: &str) {
-    if area.width < 3 || area.height < 3 {
+/// Put the cursor `col` cells into the search box's inner area, after the visible query.
+fn place_search_cursor(frame: &mut Frame<'_>, inner: Rect, col: u16) {
+    if inner.width == 0 || inner.height == 0 {
         return;
     }
-    let inner_x = area.x.saturating_add(1);
-    let inner_y = area.y.saturating_add(1);
-    let inner_w = area.width.saturating_sub(2);
-    if inner_w == 0 {
+    let x = inner
+        .x
+        .saturating_add(col)
+        .min(inner.right().saturating_sub(1));
+    frame.set_cursor_position((x, inner.y));
+}
+
+/// Left inset of the empty-search message, so it lines up with the search box text.
+const EMPTY_STATE_INDENT: u16 = 1;
+
+fn render_no_matches(frame: &mut Frame<'_>, config: &TuiConfig, area: Rect, query: &str) {
+    if area.height == 0 || area.width <= EMPTY_STATE_INDENT {
         return;
     }
-    let col = u16::try_from(query.chars().count()).unwrap_or(inner_w.saturating_sub(1));
-    let x = inner_x.saturating_add(col).min(inner_x + inner_w - 1);
-    frame.set_cursor_position((x, inner_y));
+    let inner = Rect::new(
+        area.x.saturating_add(EMPTY_STATE_INDENT),
+        area.y,
+        area.width.saturating_sub(EMPTY_STATE_INDENT),
+        area.height,
+    );
+    let message = Paragraph::new(vec![
+        Line::from(Span::styled(
+            "No matching commands",
+            styles::placeholder(config).add_modifier(Modifier::BOLD),
+        )),
+        Line::from(Span::styled(
+            format!("for \u{201c}{query}\u{201d}"),
+            styles::placeholder(config),
+        )),
+    ])
+    .wrap(Wrap { trim: false });
+    frame.render_widget(message, inner);
 }
 
 fn render_rows(
@@ -691,6 +724,60 @@ mod tests {
         terminal
             .backend_mut()
             .assert_cursor_position(Position::new(4, 2));
+    }
+
+    fn draw_focused_search(query: &str) -> Terminal<TestBackend> {
+        let root = root_spec();
+        let vm = empty_sidebar_view(&root);
+        let mut ui = ui_state();
+        ui.focus = Focus::Search;
+        ui.search_query = query.to_string();
+        let mut terminal = Terminal::new(TestBackend::new(24, 8)).expect("terminal");
+        terminal
+            .draw(|frame| {
+                render_sidebar(
+                    frame,
+                    &ui,
+                    &CommandPath::default(),
+                    &TuiConfig::default(),
+                    Rect::new(0, 0, 24, 8),
+                    &vm,
+                    &FrameLayout::default(),
+                );
+            })
+            .expect("draw");
+        terminal
+    }
+
+    #[test]
+    fn focused_search_places_cursor_by_cell_width() {
+        let mut terminal = draw_focused_search("界界");
+
+        terminal
+            .backend_mut()
+            .assert_cursor_position(Position::new(5, 2));
+    }
+
+    #[test]
+    fn long_search_query_keeps_its_end_and_the_cursor_in_view() {
+        let query = "abcdefghijklmnopqrstuvwxyz0123456789";
+        let mut terminal = draw_focused_search(query);
+
+        let buffer = terminal.backend().buffer();
+        let search_row = (0..buffer.area.width)
+            .map(|x| buffer[(x, 2)].symbol())
+            .collect::<String>();
+        assert!(search_row.contains('…'), "{search_row}");
+        assert!(search_row.contains("6789"), "{search_row}");
+        assert!(!search_row.contains("abc"), "{search_row}");
+        let cursor =
+            ratatui::backend::Backend::get_cursor_position(terminal.backend_mut()).expect("cursor");
+        let query_end = search_row.find("6789").expect("query end") + 4;
+        assert_eq!(
+            usize::from(cursor.x),
+            search_row[..query_end].chars().count()
+        );
+        assert_eq!(cursor.y, 2);
     }
 
     #[test]

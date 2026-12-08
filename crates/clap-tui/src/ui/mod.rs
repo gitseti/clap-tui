@@ -9,6 +9,7 @@ pub(crate) mod screen;
 mod sidebar;
 mod sidebar_controls;
 mod styles;
+mod text_fit;
 mod toast;
 
 pub(crate) use screen::render;

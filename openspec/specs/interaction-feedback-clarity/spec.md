@@ -191,7 +191,7 @@ The TUI SHALL render repeated-value inputs as distinct row editors with row-scop
 #### Scenario: Non-terminal repeated row is rendered
 - **WHEN** a repeated-value field shows a row that has a remove action but is not the last row
 - **THEN** the row reserves a right-side control gutter outside the textarea border
-- **AND** the remove control is centered within that gutter
+- **AND** the remove control sits in the same gutter column on every row, including the last row where the add control follows it
 - **AND** the textarea border remains visually separate from the control
 
 #### Scenario: Last repeated row is rendered

@@ -55,7 +55,7 @@ pub(crate) fn apply(
             Effect::None
         }
         Action::Paste(text) => {
-            apply_paste(text, state);
+            apply_paste(text, state, frame_snapshot);
             Effect::None
         }
         Action::ToggleFocus => {
@@ -111,9 +111,30 @@ fn apply_search_input(key: AppKeyEvent, state: &mut AppState, frame_snapshot: &F
     }
 }
 
-fn apply_paste(text: &str, state: &mut AppState) {
+/// The search box holds one line: keep the first pasted line, turn tabs into
+/// spaces and drop other control characters.
+fn single_line_search_text(text: &str) -> String {
+    text.lines()
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .filter_map(|ch| match ch {
+            '\t' => Some(' '),
+            ch if ch.is_control() => None,
+            ch => Some(ch),
+        })
+        .collect()
+}
+
+fn apply_paste(text: &str, state: &mut AppState, frame_snapshot: &FrameSnapshot) {
     match state.ui.focus {
-        Focus::Search => state.ui.search_query.push_str(text),
+        Focus::Search => {
+            state
+                .ui
+                .search_query
+                .push_str(&single_line_search_text(text));
+            navigation::clamp_sidebar_selection_to_search(state, frame_snapshot);
+        }
         Focus::Form => super::form::apply_paste_text(state, text),
         Focus::Sidebar => {}
     }
@@ -519,5 +540,61 @@ mod tests {
         assert_eq!(effect, Effect::None);
         assert_eq!(state.ui.focus, Focus::Form);
         assert_eq!(state.ui.selected_arg_index, 0);
+    }
+
+    #[test]
+    fn pasting_into_search_clamps_like_typing() {
+        let command = |name: &str| crate::spec::CommandSpec {
+            name: name.to_string(),
+            ..crate::spec::CommandSpec::default()
+        };
+        let mut state = crate::input::AppState::new(crate::spec::CommandSpec {
+            subcommands: vec![command("build"), command("deploy")],
+            ..command("tool")
+        });
+        state
+            .select_command_path(&["build".to_string()])
+            .expect("valid path");
+        state.ui.focus_search();
+        state.ui.sidebar_scroll = 3;
+
+        apply_action(
+            &Action::Paste("dep".to_string()),
+            &mut state,
+            &FrameSnapshot::default(),
+        );
+        assert_eq!(
+            state.domain.selected_path().as_slice(),
+            &["deploy".to_string()]
+        );
+
+        apply_action(
+            &Action::Paste("zzz".to_string()),
+            &mut state,
+            &FrameSnapshot::default(),
+        );
+        assert_eq!(state.ui.search_query, "depzzz");
+        assert_eq!(
+            state.domain.selected_path().as_slice(),
+            &["deploy".to_string()]
+        );
+        assert_eq!(state.ui.sidebar_scroll, 0);
+    }
+
+    #[test]
+    fn pasting_into_search_keeps_one_clean_line() {
+        let mut state = crate::input::AppState::new(crate::spec::CommandSpec {
+            name: "tool".to_string(),
+            ..crate::spec::CommandSpec::default()
+        });
+        state.ui.focus_search();
+
+        apply_action(
+            &Action::Paste("dep\tloy\u{7}\nsecond line\n".to_string()),
+            &mut state,
+            &FrameSnapshot::default(),
+        );
+
+        assert_eq!(state.ui.search_query, "dep loy");
     }
 }

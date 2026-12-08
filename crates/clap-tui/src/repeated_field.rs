@@ -118,22 +118,15 @@ pub(crate) fn repeated_row_textarea_rect(
     Rect::new(row_rect.x, row_rect.y, width, row_rect.height)
 }
 
-pub(crate) fn repeated_remove_rect(
-    row_rect: Rect,
-    show_remove: bool,
-    show_add: bool,
-) -> Option<Rect> {
-    if !show_remove || row_rect.height < 2 {
+/// The remove control sits at the same column on every row, whether or not the
+/// row also shows the add control, so stacked rows keep a straight button column.
+pub(crate) fn repeated_remove_rect(row_rect: Rect) -> Option<Rect> {
+    if row_rect.height < 2 {
         return None;
     }
-    let strip_start = row_rect
+    let x = row_rect
         .x
         .saturating_add(row_rect.width.saturating_sub(REPEATED_CONTROL_WIDTH));
-    let x = if show_add {
-        strip_start
-    } else {
-        strip_start.saturating_add(2)
-    };
     Some(Rect::new(
         x,
         row_rect

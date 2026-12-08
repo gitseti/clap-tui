@@ -5,7 +5,7 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Widget};
 
-use crate::config::TuiConfig;
+use crate::config::{Keymap, TuiConfig};
 use crate::frame_snapshot::{FooterButtonLayout, FrameLayout};
 #[cfg(test)]
 use crate::input::AppState;
@@ -14,6 +14,7 @@ use crate::pipeline::ValidationState;
 
 use super::screen::ScreenView;
 use super::styles::{self, FooterChipKind};
+use super::text_fit::ellipsize;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct FooterChip {
@@ -69,7 +70,7 @@ pub(crate) fn render_footer(
     vm: &ScreenView<'_>,
     _frame_layout: &FrameLayout,
 ) {
-    let view = build_footer_view(ui, area, &vm.validation);
+    let view = build_footer_view(ui, area, &config.keymap, &vm.validation);
     frame.render_widget(
         FooterWidget {
             config,
@@ -81,16 +82,22 @@ pub(crate) fn render_footer(
 
 pub(crate) fn populate_layout(
     ui: &UiState,
-    area: Rect,
+    keymap: &Keymap,
     validation: &ValidationState,
+    area: Rect,
     frame_layout: &mut FrameLayout,
 ) {
-    let view = build_footer_view(ui, area, validation);
+    let view = build_footer_view(ui, area, keymap, validation);
     frame_layout.footer = Some(area);
     frame_layout.footer_buttons = layout_footer_buttons(area, &view);
 }
 
-fn build_footer_view(ui: &UiState, area: Rect, validation: &ValidationState) -> FooterView {
+fn build_footer_view(
+    ui: &UiState,
+    area: Rect,
+    keymap: &Keymap,
+    validation: &ValidationState,
+) -> FooterView {
     let actions = vec![
         build_chip(ui, HoverTarget::Run, "Ctrl+R Run", FooterChipKind::Primary),
         build_chip(
@@ -101,15 +108,25 @@ fn build_footer_view(ui: &UiState, area: Rect, validation: &ValidationState) -> 
         ),
     ];
     let candidates = vec![
-        build_chip(ui, HoverTarget::Search, "/ Search", FooterChipKind::Subtle),
+        build_chip(
+            ui,
+            HoverTarget::Search,
+            &format!("{} Search", keymap.search),
+            FooterChipKind::Subtle,
+        ),
         build_chip(
             ui,
             HoverTarget::FooterSidebarToggle,
             "Ctrl+B Sidebar",
             FooterChipKind::Subtle,
         ),
-        build_chip(ui, HoverTarget::Focus, "Focus", FooterChipKind::Subtle),
-        build_chip(ui, HoverTarget::Help, "? Help", FooterChipKind::Subtle),
+        build_chip(ui, HoverTarget::Focus, "Tab Focus", FooterChipKind::Subtle),
+        build_chip(
+            ui,
+            HoverTarget::Help,
+            &format!("{} Help", keymap.help),
+            FooterChipKind::Subtle,
+        ),
     ];
     let status = validation.summary().as_ref().map(|summary| {
         let label = if validation.has_target() {
@@ -373,13 +390,7 @@ fn truncate_chip(chip: &FooterChip, available_width: u16) -> Option<FooterChip> 
     if available_width < 8 {
         return None;
     }
-    let inner = usize::from(available_width.saturating_sub(2));
-    let label = chip.label.trim();
-    let mut truncated = label
-        .chars()
-        .take(inner.saturating_sub(1))
-        .collect::<String>();
-    truncated.push('…');
+    let truncated = ellipsize(chip.label.trim(), available_width.saturating_sub(2));
     Some(FooterChip {
         label: format!(" {truncated} "),
         ..chip.clone()
@@ -404,6 +415,7 @@ mod tests {
     use ratatui::layout::Rect;
 
     use super::{FooterChip, build_footer_view, build_test_state, layout_footer_buttons};
+    use crate::config::Keymap;
     use crate::input::HoverTarget;
     use crate::pipeline::ValidationState;
 
@@ -413,6 +425,7 @@ mod tests {
         let view = build_footer_view(
             &state.ui,
             Rect::new(0, 0, 80, 1),
+            &Keymap::default(),
             &ValidationState::default(),
         );
         let layouts = layout_footer_buttons(Rect::new(0, 0, 80, 1), &view);
@@ -452,6 +465,7 @@ mod tests {
         let view = build_footer_view(
             &state.ui,
             Rect::new(0, 0, 60, 1),
+            &Keymap::default(),
             &ValidationState::default(),
         );
 
@@ -462,11 +476,35 @@ mod tests {
     }
 
     #[test]
-    fn footer_view_uses_compact_focus_hint() {
+    fn footer_hints_follow_a_custom_keymap() {
+        let state = build_test_state();
+        let keymap = Keymap {
+            help: 'h',
+            search: 's',
+        };
+        let view = build_footer_view(
+            &state.ui,
+            Rect::new(0, 0, 120, 1),
+            &keymap,
+            &ValidationState::default(),
+        );
+        let labels = view
+            .hints
+            .iter()
+            .map(|hint| hint.label.trim())
+            .collect::<Vec<_>>();
+
+        assert!(labels.contains(&"s Search"), "{labels:?}");
+        assert!(labels.contains(&"h Help"), "{labels:?}");
+    }
+
+    #[test]
+    fn footer_view_names_the_focus_key() {
         let state = build_test_state();
         let view = build_footer_view(
             &state.ui,
             Rect::new(0, 0, 80, 1),
+            &Keymap::default(),
             &ValidationState::default(),
         );
 
@@ -476,7 +514,7 @@ mod tests {
             .find(|hint| hint.target == HoverTarget::Focus)
             .expect("focus hint");
 
-        assert_eq!(focus_hint.label, " Focus ");
+        assert_eq!(focus_hint.label, " Tab Focus ");
     }
 
     #[test]
@@ -485,6 +523,7 @@ mod tests {
         let view = build_footer_view(
             &state.ui,
             Rect::new(0, 0, 80, 1),
+            &Keymap::default(),
             &ValidationState {
                 issues: vec![crate::pipeline::ValidationIssue::arguments(
                     "Provide --name",
@@ -511,6 +550,7 @@ mod tests {
         let view = build_footer_view(
             &state.ui,
             Rect::new(0, 0, 80, 1),
+            &Keymap::default(),
             &ValidationState {
                 issues: vec![crate::pipeline::ValidationIssue::arguments(
                     "Provide --name",
@@ -532,6 +572,7 @@ mod tests {
         let view = build_footer_view(
             &state.ui,
             Rect::new(0, 0, 50, 1),
+            &Keymap::default(),
             &ValidationState {
                 issues: vec![crate::pipeline::ValidationIssue::arguments(
                     "Provide --name",
@@ -558,6 +599,7 @@ mod tests {
         let view = build_footer_view(
             &state.ui,
             Rect::new(0, 0, 100, 1),
+            &Keymap::default(),
             &ValidationState {
                 issues: vec![crate::pipeline::ValidationIssue::arguments(
                     "Invalid value",
@@ -567,7 +609,7 @@ mod tests {
         );
 
         assert_eq!(view.status_offset, Some(28));
-        assert_eq!(view.hints_offset, Some(56));
+        assert_eq!(view.hints_offset, Some(52));
         assert!(view.status_offset.unwrap() < 50);
     }
 
@@ -577,6 +619,7 @@ mod tests {
         let view = build_footer_view(
             &state.ui,
             Rect::new(0, 0, 40, 1),
+            &Keymap::default(),
             &ValidationState {
                 issues: vec![crate::pipeline::ValidationIssue::arguments(
                     "Provide --name",
@@ -598,6 +641,7 @@ mod tests {
         let view = build_footer_view(
             &state.ui,
             Rect::new(0, 0, 56, 1),
+            &Keymap::default(),
             &ValidationState {
                 issues: vec![crate::pipeline::ValidationIssue::arguments(
                     "Invalid value",

@@ -51,13 +51,13 @@ pub(crate) fn render_header(
         area.width -= inset;
     }
     frame.render_widget(
-        Paragraph::new(header_lines(config, vm, area.height))
+        Paragraph::new(header_lines(config, vm, area))
             .style(styles::surface(config, styles::Surface::Workspace)),
         area,
     );
 }
 
-fn header_lines(config: &TuiConfig, vm: &ScreenView<'_>, height: u16) -> Vec<Line<'static>> {
+fn header_lines(config: &TuiConfig, vm: &ScreenView<'_>, area: Rect) -> Vec<Line<'static>> {
     let mut breadcrumb = Vec::new();
     breadcrumb.push(Span::styled(
         vm.root.name.clone(),
@@ -83,11 +83,11 @@ fn header_lines(config: &TuiConfig, vm: &ScreenView<'_>, height: u16) -> Vec<Lin
     let mut lines = vec![Line::from(breadcrumb)];
     if let Some(about) = vm.command.about.as_ref().filter(|about| !about.is_empty()) {
         lines.push(Line::from(Span::styled(
-            about.clone(),
+            crate::ui::text_fit::ellipsize(about, area.width),
             Style::default().fg(config.theme.metadata),
         )));
     }
-    while lines.len() < usize::from(height) {
+    while lines.len() < usize::from(area.height) {
         lines.push(Line::default());
     }
     lines
@@ -95,6 +95,7 @@ fn header_lines(config: &TuiConfig, vm: &ScreenView<'_>, height: u16) -> Vec<Lin
 
 #[cfg(test)]
 mod tests {
+    use ratatui::layout::Rect;
     use ratatui::text::Span;
 
     use super::{header_height, header_lines};
@@ -135,7 +136,7 @@ mod tests {
     #[test]
     fn header_renders_breadcrumb_context_on_first_line() {
         let cmd = command("serve", Some("Run server"));
-        let lines = header_lines(&TuiConfig::default(), &view(&cmd), 3);
+        let lines = header_lines(&TuiConfig::default(), &view(&cmd), Rect::new(0, 0, 80, 3));
 
         let combined = lines[0]
             .spans
@@ -149,7 +150,7 @@ mod tests {
     #[test]
     fn header_renders_description_on_second_line() {
         let cmd = command("serve", Some("Run server"));
-        let lines = header_lines(&TuiConfig::default(), &view(&cmd), 3);
+        let lines = header_lines(&TuiConfig::default(), &view(&cmd), Rect::new(0, 0, 80, 3));
 
         assert_eq!(lines[1].spans[0].content.as_ref(), "Run server");
     }
@@ -157,7 +158,7 @@ mod tests {
     #[test]
     fn header_surfaces_breadcrumb_text_for_nested_commands() {
         let cmd = command("deploy", Some("Ship the selected release"));
-        let lines = header_lines(&TuiConfig::default(), &view(&cmd), 3);
+        let lines = header_lines(&TuiConfig::default(), &view(&cmd), Rect::new(0, 0, 80, 3));
 
         let combined = lines
             .iter()
@@ -170,7 +171,7 @@ mod tests {
     #[test]
     fn header_keeps_path_line_when_about_is_missing() {
         let cmd = command("serve", None);
-        let lines = header_lines(&TuiConfig::default(), &view(&cmd), 2);
+        let lines = header_lines(&TuiConfig::default(), &view(&cmd), Rect::new(0, 0, 80, 2));
 
         assert_eq!(lines.len(), 2);
         assert_eq!(lines[1].spans, Vec::<Span<'_>>::new());
@@ -179,7 +180,7 @@ mod tests {
     #[test]
     fn roomy_header_leaves_a_spacer_row_below_context() {
         let cmd = command("serve", Some("Run server"));
-        let lines = header_lines(&TuiConfig::default(), &view(&cmd), 3);
+        let lines = header_lines(&TuiConfig::default(), &view(&cmd), Rect::new(0, 0, 80, 3));
 
         assert_eq!(lines[2].spans, Vec::<Span<'_>>::new());
     }

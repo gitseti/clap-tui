@@ -1478,8 +1478,7 @@ mod tests {
         let field = snapshot.layout.form_fields.first().expect("field layout");
         let first_row = Rect::new(field.input.x, field.input.y, field.input.width, 3);
         let second_row = Rect::new(field.input.x, field.input.y + 3, field.input.width, 3);
-        let first_remove =
-            repeated_remove_rect(first_row, true, false).expect("first remove control");
+        let first_remove = repeated_remove_rect(first_row).expect("first remove control");
         let last_add = repeated_add_rect(second_row).expect("last add control");
         assert_eq!(
             cell_bg(terminal.backend(), first_remove.x, first_remove.y),
@@ -1499,17 +1498,10 @@ mod tests {
             repeated_row_textarea_rect(row_rect, true, false),
             Rect::new(10, 1, 21, 3)
         );
-        assert_eq!(
-            repeated_remove_rect(row_rect, true, false),
-            Some(Rect::new(34, 2, 3, 1))
-        );
+        assert_eq!(repeated_remove_rect(row_rect), Some(Rect::new(32, 2, 3, 1)));
         assert_eq!(
             repeated_row_textarea_rect(row_rect, true, true),
             Rect::new(10, 1, 21, 3)
-        );
-        assert_eq!(
-            repeated_remove_rect(row_rect, true, true),
-            Some(Rect::new(32, 2, 3, 1))
         );
         assert_eq!(repeated_add_rect(row_rect), Some(Rect::new(36, 2, 3, 1)));
     }
@@ -1518,7 +1510,7 @@ mod tests {
     fn clipped_single_row_repeated_controls_do_not_render_below_the_visible_row() {
         let row_rect = Rect::new(10, 1, 30, 1);
 
-        assert_eq!(repeated_remove_rect(row_rect, true, true), None);
+        assert_eq!(repeated_remove_rect(row_rect), None);
         assert_eq!(repeated_add_rect(row_rect), None);
     }
 

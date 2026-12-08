@@ -66,14 +66,7 @@ pub(crate) fn build_screen_layout(
         };
     }
     let mode = LayoutMode::for_size(size);
-    let mut sidebar_width =
-        u16::try_from(u32::from(size.width) * u32::from(config.layout.sidebar_ratio) / 100)
-            .unwrap_or(size.width);
-    sidebar_width = if mode.is_compact() {
-        sidebar_width.clamp(18, 24)
-    } else {
-        sidebar_width.clamp(22, 30)
-    };
+    let sidebar_width = default_sidebar_width(config, size, mode);
     let preview_height = if mode.is_compact() { 2 } else { 4 };
 
     let vertical = Layout::default()
@@ -132,7 +125,6 @@ pub(crate) fn build_screen_layout(
         preview_area,
     );
     preview.populate_snapshot(&mut snapshot);
-    snapshot.layout.footer = Some(footer_area);
     snapshot.layout.workspace = Some(body_area);
     super::sidebar_controls::populate_layout(
         sidebar_area,
@@ -144,12 +136,29 @@ pub(crate) fn build_screen_layout(
         sidebar::populate_layout(sidebar_area, vm, &mut snapshot.layout);
     }
     form::populate_layout(ui, areas.form, vm, &mut snapshot);
-    footer::populate_layout(ui, footer_area, &vm.validation, &mut snapshot.layout);
+    footer::populate_layout(
+        ui,
+        &config.keymap,
+        &vm.validation,
+        footer_area,
+        &mut snapshot.layout,
+    );
 
     ScreenLayout {
         areas: Some(areas),
         snapshot,
         preview,
+    }
+}
+
+/// Sidebar width from the configured ratio, clamped to the range that suits the layout mode.
+fn default_sidebar_width(config: &TuiConfig, size: Rect, mode: LayoutMode) -> u16 {
+    let width = u16::try_from(u32::from(size.width) * u32::from(config.layout.sidebar_ratio) / 100)
+        .unwrap_or(size.width);
+    if mode.is_compact() {
+        width.clamp(18, 24)
+    } else {
+        width.clamp(22, 30)
     }
 }
 

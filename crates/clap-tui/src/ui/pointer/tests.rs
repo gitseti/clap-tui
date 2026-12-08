@@ -10,6 +10,7 @@ use crate::{
     frame_snapshot::FrameSnapshot,
     input::{AppState, HoverTarget},
     layout::form::FormFieldLayout,
+    repeated_field::{REPEATED_ROW_HEIGHT, repeated_remove_rect},
     runtime::{
         AppEvent, AppKeyCode, AppKeyEvent, AppKeyModifiers,
         AppMouseButton::Left,
@@ -172,11 +173,22 @@ fn navigation_shortcuts_preview_and_actionable_errors_are_hands() {
     ui.hover(content(ui.field("required").input), Text);
 }
 
+/// Center of the first row's Remove button, taken from the shared repeated-row geometry.
+fn remove_position(repeated_input: Rect) -> Position {
+    let first_row = Rect {
+        height: REPEATED_ROW_HEIGHT,
+        ..repeated_input
+    };
+    let remove = repeated_remove_rect(first_row).expect("remove control");
+    Position::new(remove.x + remove.width / 2, remove.y)
+}
+
 #[test]
 fn repeated_row_buttons_and_optional_value_modes_follow_current_state() {
     let mut ui = Harness::new(&command(), 100, 80);
     let repeated = ui.field("items").input;
-    ui.hover(Position::new(repeated.right() - 7, repeated.y + 1), Normal);
+    // A lone row has no Remove button, so its would-be position stays inert.
+    ui.hover(remove_position(repeated), Normal);
     let add = Position::new(repeated.right() - 3, repeated.y + 1);
     ui.hover(add, Hand);
     ui.mouse(Down(Left), add);
@@ -193,7 +205,7 @@ fn repeated_row_buttons_and_optional_value_modes_follow_current_state() {
     ui.mouse(Up(Left), last_add);
     assert_eq!(ui.field("items").full_input_height, 9);
     let repeated = ui.field("items").input;
-    ui.hover(Position::new(repeated.right() - 5, repeated.y + 1), Hand);
+    ui.hover(remove_position(repeated), Hand);
     ui.hover(Position::new(repeated.x + 1, repeated.y + 4), Text);
     let maybe = content(ui.field("maybe").input);
     ui.mouse(Down(Left), maybe);

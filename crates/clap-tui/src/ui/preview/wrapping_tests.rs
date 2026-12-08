@@ -44,6 +44,57 @@ fn wrapping_preserves_quoted_whitespace_unicode_and_long_tokens() {
 }
 
 #[test]
+fn wrapping_moves_whole_tokens_instead_of_splitting_flags() {
+    let tokens = [
+        ("tool", RenderedShellTokenKind::EntryPoint),
+        ("--tag", RenderedShellTokenKind::OptionSpelling),
+        ("aaaaaaaaaa", RenderedShellTokenKind::Value),
+        ("--tag", RenderedShellTokenKind::OptionSpelling),
+        (
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            RenderedShellTokenKind::Value,
+        ),
+    ];
+    let command = RenderedCommand {
+        text: tokens
+            .iter()
+            .map(|(text, _)| *text)
+            .collect::<Vec<_>>()
+            .join(" "),
+        tokens: tokens
+            .iter()
+            .map(|(text, kind)| RenderedShellToken {
+                text: (*text).to_owned(),
+                kind: *kind,
+            })
+            .collect(),
+    };
+    let text = wrapped_preview(&TuiConfig::default(), Some(&command), false, 26);
+    let lines: Vec<String> = text
+        .lines
+        .iter()
+        .map(|line| {
+            line.spans
+                .iter()
+                .map(|span| span.content.as_ref())
+                .collect()
+        })
+        .collect();
+    assert_eq!(lines[0], "$ tool --tag aaaaaaaaaa");
+    assert!(lines.iter().all(|line| !line.ends_with(' ')), "{lines:?}");
+    // The flag moves whole; a value wider than the line fills the remaining
+    // space and hard-wraps rather than overflowing.
+    assert!(lines[1].starts_with("--tag b"));
+    assert!(lines[2].starts_with('b'));
+    assert!(text.lines.iter().all(|line| line.width() <= 26));
+    let joined: String = lines.concat();
+    assert_eq!(
+        joined.replace(' ', ""),
+        format!("${}", command.text.replace(' ', ""))
+    );
+}
+
+#[test]
 fn dock_uses_spare_rows_and_marks_overflow() {
     let config = TuiConfig::default();
     let area = Rect::new(0, 0, 80, 4);
