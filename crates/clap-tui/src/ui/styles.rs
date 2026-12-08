@@ -181,6 +181,14 @@ pub(crate) fn help(config: &TuiConfig) -> Style {
     Style::default().fg(config.theme.metadata)
 }
 
+/// Content behind a modal overlay such as an open choice list: muted and
+/// never bold, so it recedes without disappearing.
+pub(crate) fn backdrop(config: &TuiConfig) -> Style {
+    Style::default()
+        .fg(config.theme.dim)
+        .remove_modifier(Modifier::BOLD)
+}
+
 pub(crate) fn placeholder(config: &TuiConfig) -> Style {
     Style::default().fg(config.theme.metadata)
 }

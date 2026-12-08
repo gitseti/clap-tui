@@ -693,9 +693,9 @@ pub(crate) fn clamp_sidebar_selection_to_search(
         &state.ui.search_query,
     );
     if items.is_empty() {
-        if !state.domain.selected_path().is_empty() {
-            select_root(state);
-        }
+        // Keep the current command (and its form) while the query has no
+        // matches; the sidebar shows an empty state instead, so a typo in the
+        // search box never discards what the user was editing.
         state.ui.set_sidebar_scroll(0);
         return;
     }
@@ -1153,6 +1153,29 @@ mod tests {
         clamp_sidebar_selection_to_search(&mut state, &sidebar_snapshot());
 
         assert_eq!(state.domain.current_command().name, "deploy");
+        assert_eq!(state.ui.sidebar_scroll, 0);
+    }
+
+    #[test]
+    fn search_without_matches_keeps_the_current_command() {
+        let root = command(
+            "tool",
+            Vec::new(),
+            vec![
+                command("build", Vec::new(), Vec::new()),
+                command("deploy", Vec::new(), Vec::new()),
+            ],
+        );
+        let mut state = AppState::new(root);
+        state
+            .select_command_path(&["build".to_string()])
+            .expect("valid path");
+        state.ui.search_query = "zzz".to_string();
+        state.ui.sidebar_scroll = 2;
+
+        clamp_sidebar_selection_to_search(&mut state, &sidebar_snapshot());
+
+        assert_eq!(state.domain.current_command().name, "build");
         assert_eq!(state.ui.sidebar_scroll, 0);
     }
 

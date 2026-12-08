@@ -150,8 +150,7 @@ Available presets:
 - `Ctrl+B` or the button next to the main title collapses/reopens the command sidebar; drag the divider to resize it
 - `Tab` switches focus
 - `Shift+Tab` cycles tabs
-- `?` toggles the Help tab
-- `/` opens command search
+- `?` toggles the Help tab and `/` opens command search; both keys can be changed through `TuiConfig.keymap`, and the footer hints follow the configured keys
 - `Ctrl+P` expands the command preview when some content is hidden; arrows, Page Up/Down, and Home/End scroll it, and `Esc` closes it
 - `Ctrl+Y` copies the complete command, including content outside the visible preview
 - `F8` jumps to the first validation issue; invalid submission also focuses the relevant input

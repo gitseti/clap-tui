@@ -420,12 +420,9 @@ fn repeated_control_click_target(
     x: u16,
     y: u16,
     row_rect: Rect,
-    show_remove: bool,
     show_add: bool,
 ) -> Option<RepeatedControlClickTarget> {
-    if show_remove
-        && let Some(remove) =
-            crate::repeated_field::repeated_remove_rect(row_rect, show_remove, show_add)
+    if let Some(remove) = crate::repeated_field::repeated_remove_rect(row_rect)
         && contains(remove, x, y)
     {
         Some(RepeatedControlClickTarget::Remove)
@@ -597,6 +594,13 @@ mod tests {
     use crate::layout::form::FormFieldLayout;
     use crate::repeated_field::{REPEATED_ROW_HEIGHT, repeated_add_rect, repeated_remove_rect};
     use crate::runtime::AppKeyModifiers;
+
+    /// Middle column of the remove button for the 30-cell-wide repeated rows these tests lay out at x = 10.
+    fn remove_column() -> u16 {
+        let remove =
+            repeated_remove_rect(ratatui::layout::Rect::new(10, 1, 30, 3)).expect("remove control");
+        remove.x + remove.width / 2
+    }
 
     fn key(code: AppKeyCode) -> AppKeyEvent {
         AppKeyEvent::new(code, AppKeyModifiers::default())
@@ -869,7 +873,7 @@ mod tests {
         let effect = apply_action(
             &Action::ClickForm(AppMouseEvent {
                 kind: crate::runtime::AppMouseEventKind::Down(crate::runtime::AppMouseButton::Left),
-                column: 34,
+                column: remove_column(),
                 row: 2,
                 modifiers: AppKeyModifiers::default(),
             }),
@@ -998,10 +1002,9 @@ mod tests {
 
         assert_eq!(
             repeated_control_click_target(
-                34,
+                remove_column(),
                 5,
                 ratatui::layout::Rect::new(10, 4, 30, 3),
-                true,
                 true,
             ),
             Some(RepeatedControlClickTarget::Remove)
@@ -1010,7 +1013,7 @@ mod tests {
         let effect = apply_action(
             &Action::ClickForm(AppMouseEvent {
                 kind: crate::runtime::AppMouseEventKind::Down(crate::runtime::AppMouseButton::Left),
-                column: 34,
+                column: remove_column(),
                 row: 5,
                 modifiers: AppKeyModifiers::default(),
             }),
@@ -1061,10 +1064,9 @@ mod tests {
 
         assert_eq!(
             repeated_control_click_target(
-                36,
+                remove_column(),
                 2,
                 ratatui::layout::Rect::new(10, 1, 30, 3),
-                true,
                 false,
             ),
             Some(RepeatedControlClickTarget::Remove)
@@ -1073,7 +1075,7 @@ mod tests {
         let effect = apply_action(
             &Action::ClickForm(AppMouseEvent {
                 kind: crate::runtime::AppMouseEventKind::Down(crate::runtime::AppMouseButton::Left),
-                column: 36,
+                column: remove_column(),
                 row: 2,
                 modifiers: AppKeyModifiers::default(),
             }),
@@ -1130,10 +1132,9 @@ mod tests {
 
         assert_eq!(
             repeated_control_click_target(
-                36,
+                remove_column(),
                 5,
                 ratatui::layout::Rect::new(10, 4, 30, 3),
-                true,
                 false,
             ),
             Some(RepeatedControlClickTarget::Remove)
@@ -1142,7 +1143,7 @@ mod tests {
         let effect = apply_action(
             &Action::ClickForm(AppMouseEvent {
                 kind: crate::runtime::AppMouseEventKind::Down(crate::runtime::AppMouseButton::Left),
-                column: 36,
+                column: remove_column(),
                 row: 5,
                 modifiers: AppKeyModifiers::default(),
             }),
@@ -1167,10 +1168,10 @@ mod tests {
     fn clipped_single_row_repeated_controls_do_not_receive_hits_below_the_visible_row() {
         let row_rect = ratatui::layout::Rect::new(10, 1, 30, 1);
 
-        assert_eq!(repeated_remove_rect(row_rect, true, true), None);
+        assert_eq!(repeated_remove_rect(row_rect), None);
         assert_eq!(repeated_add_rect(row_rect), None);
         assert_eq!(
-            repeated_control_click_target(34, 2, row_rect, true, true),
+            repeated_control_click_target(remove_column(), 2, row_rect, true),
             None
         );
     }
@@ -1183,12 +1184,9 @@ mod tests {
             repeated_add_rect(row_rect),
             Some(ratatui::layout::Rect::new(36, 2, 3, 1))
         );
+        assert_eq!(repeated_control_click_target(39, 2, row_rect, true), None);
         assert_eq!(
-            repeated_control_click_target(39, 2, row_rect, true, true),
-            None
-        );
-        assert_eq!(
-            repeated_control_click_target(38, 2, row_rect, true, true),
+            repeated_control_click_target(38, 2, row_rect, true),
             Some(RepeatedControlClickTarget::Add)
         );
     }
@@ -1198,17 +1196,14 @@ mod tests {
         let row_rect = ratatui::layout::Rect::new(10, 1, 30, 3);
 
         assert_eq!(
-            repeated_remove_rect(row_rect, true, true),
+            repeated_remove_rect(row_rect),
             Some(ratatui::layout::Rect::new(32, 2, 3, 1))
         );
         assert_eq!(
             repeated_add_rect(row_rect),
             Some(ratatui::layout::Rect::new(36, 2, 3, 1))
         );
-        assert_eq!(
-            repeated_control_click_target(35, 2, row_rect, true, true),
-            None
-        );
+        assert_eq!(repeated_control_click_target(35, 2, row_rect, true), None);
     }
 
     #[test]
@@ -1250,7 +1245,7 @@ mod tests {
         let effect = apply_action(
             &Action::ClickForm(AppMouseEvent {
                 kind: crate::runtime::AppMouseEventKind::Down(crate::runtime::AppMouseButton::Left),
-                column: 36,
+                column: remove_column(),
                 row: 2,
                 modifiers: AppKeyModifiers::default(),
             }),
@@ -1310,7 +1305,7 @@ mod tests {
         let effect = apply_action(
             &Action::ClickForm(AppMouseEvent {
                 kind: crate::runtime::AppMouseEventKind::Down(crate::runtime::AppMouseButton::Left),
-                column: 35,
+                column: remove_column(),
                 row: 1,
                 modifiers: AppKeyModifiers::default(),
             }),

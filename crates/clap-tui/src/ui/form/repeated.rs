@@ -179,7 +179,7 @@ fn render_repeated_row_controls(
     can_remove: bool,
     show_add: bool,
 ) {
-    if let Some(remove_rect) = repeated_remove_rect(row, true, show_add) {
+    if let Some(remove_rect) = repeated_remove_rect(row) {
         Paragraph::new(REPEATED_CONTROL_REMOVE)
             .style(styles::compact_control_affordance(
                 config, active, can_remove,

@@ -84,7 +84,13 @@ pub(super) fn render_field_help(
     let help = if model.inline_message.is_some() {
         crate::layout::form::wrap_validation_message(&help, help_rect.width)
     } else {
-        help
+        // Help is laid out one row per line without wrapping; shorten lines
+        // that overflow so they end in an ellipsis instead of being clipped
+        // against the form's scrollbar.
+        help.lines()
+            .map(|line| crate::ui::text_fit::ellipsize(line, help_rect.width))
+            .collect::<Vec<_>>()
+            .join("\n")
     };
     Paragraph::new(help)
         .scroll((field.description_clip_top, 0))

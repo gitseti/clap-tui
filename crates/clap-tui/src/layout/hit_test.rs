@@ -77,10 +77,8 @@ pub(crate) fn repeated_input_target_from_point(
     let row_rect = repeated_row_rect(field, row_index);
     let show_add = row_index + 1 == total_rows;
 
-    if let Some(remove) = repeated_child_rect(
-        row_rect,
-        repeated_remove_rect(row_rect.rect(), true, show_add),
-    ) && remove.contains(x, y)
+    if let Some(remove) = repeated_child_rect(row_rect, repeated_remove_rect(row_rect.rect()))
+        && remove.contains(x, y)
     {
         return Some(RepeatedInputTarget::Remove { row });
     }

@@ -11,6 +11,7 @@ use ratatui::widgets::{
 use crate::config::TuiConfig;
 use crate::frame_snapshot::FrameSnapshot;
 use crate::input::{DomainState, UiState};
+use crate::layout::form::FormFieldLayout;
 use crate::query::form::{self, FieldWidget};
 use crate::spec::choice_value_matches_default;
 
@@ -120,8 +121,45 @@ pub(crate) fn render_dropdown(
         items: &view.items,
     };
 
+    if let (Some(form_view), Some(owner)) = (
+        frame_snapshot.layout.form_view,
+        ui.dropdown_open
+            .as_deref()
+            .and_then(|id| frame_snapshot.form_field_layout(id)),
+    ) {
+        dim_backdrop(frame.buffer_mut(), form_view, owner_rows(owner), config);
+    }
     frame.render_widget(Clear, view.rect);
     frame.render_stateful_widget(widget, view.rect, &mut widget_state);
+}
+
+/// Rows of the field that owns the choice list: its label, input and help or
+/// validation line all stay at full strength while the rest of the form dims.
+fn owner_rows(owner: &FormFieldLayout) -> std::ops::Range<u16> {
+    let mut top = owner.input.top();
+    let mut bottom = owner.input.bottom();
+    for rect in [owner.label, owner.description].into_iter().flatten() {
+        top = top.min(rect.top());
+        bottom = bottom.max(rect.bottom());
+    }
+    top..bottom
+}
+
+/// Mute the form behind an open choice list, except the owning field's rows.
+/// The list overlaps the fields below its owner; without this, their labels
+/// and validation messages stay at full strength around the popup and read as
+/// if they belonged to it.
+fn dim_backdrop(
+    buffer: &mut Buffer,
+    form_view: Rect,
+    owner_rows: std::ops::Range<u16>,
+    config: &TuiConfig,
+) {
+    let area = form_view.intersection(buffer.area);
+    let style = styles::backdrop(config);
+    for y in (area.top()..area.bottom()).filter(|y| !owner_rows.contains(y)) {
+        buffer.set_style(Rect::new(area.x, y, area.width, 1), style);
+    }
 }
 
 fn build_dropdown_view(
@@ -251,6 +289,81 @@ mod tests {
     use crate::ui::screen::ScreenView;
     use clap::{Arg, Command, builder::PossibleValue};
     use ratatui::layout::Rect;
+
+    #[test]
+    fn open_choice_list_dims_other_fields_but_not_its_owner() {
+        use ratatui::{Terminal, backend::TestBackend, style::Modifier};
+
+        let command = Command::new("tool")
+            .arg(
+                Arg::new("target")
+                    .long("target")
+                    .help("Where to deploy")
+                    .value_parser(["staging", "production"]),
+            )
+            .arg(Arg::new("below").long("below").help("Below the list"));
+        let config = TuiConfig::default();
+        let mut state = AppState::from_command(&command);
+        let mut terminal = Terminal::new(TestBackend::new(90, 30)).expect("terminal");
+        let mut draw = |state: &mut AppState| {
+            let mut snapshot = None;
+            terminal
+                .draw(|frame| snapshot = Some(crate::ui::render(frame, state, &config)))
+                .expect("draw");
+            (
+                snapshot.expect("snapshot"),
+                terminal.backend().buffer().clone(),
+            )
+        };
+        let (_, closed) = draw(&mut state);
+        state.ui.dropdown_open = Some("target".into());
+        let (snapshot, buffer) = draw(&mut state);
+
+        let owner = snapshot.form_field_layout("target").expect("owner layout");
+        let below = snapshot.form_field_layout("below").expect("below layout");
+        let popup = snapshot.layout.dropdown.expect("dropdown rect");
+        let owner_label = owner.label.expect("owner label");
+        let below_help = below.description.expect("below help line");
+        assert!(!popup.intersects(Rect::new(below_help.x, below_help.y, below_help.width, 1)));
+
+        for y in super::owner_rows(owner) {
+            for x in owner_label.x..owner.input.x {
+                assert_eq!(buffer[(x, y)], closed[(x, y)], "owner row {y} is untouched");
+            }
+        }
+        let help_cells = (below_help.x..below_help.right())
+            .filter(|&x| !closed[(x, below_help.y)].symbol().trim().is_empty())
+            .collect::<Vec<_>>();
+        assert!(!help_cells.is_empty(), "below help has text");
+        for x in help_cells {
+            let before = &closed[(x, below_help.y)];
+            let after = &buffer[(x, below_help.y)];
+            assert_ne!(before.fg, config.theme.dim, "help starts bright");
+            assert_eq!(after.fg, config.theme.dim, "other fields are muted");
+            assert!(!after.modifier.contains(Modifier::BOLD));
+        }
+        let popup_border = &buffer[(popup.x, popup.y)];
+        assert_ne!(
+            popup_border.fg, config.theme.dim,
+            "popup draws over the backdrop"
+        );
+    }
+
+    #[test]
+    fn owner_rows_cover_label_input_and_help_line() {
+        let owner = crate::layout::form::FormFieldLayout {
+            arg_id: "target".to_string(),
+            heading: None,
+            label: Some(Rect::new(0, 4, 10, 1)),
+            input: Rect::new(12, 4, 40, 3),
+            input_clip_top: 0,
+            description_clip_top: 0,
+            full_input_height: 3,
+            description: Some(Rect::new(12, 7, 40, 1)),
+        };
+
+        assert_eq!(super::owner_rows(&owner), 4..8);
+    }
 
     #[test]
     fn dropdown_uses_input_width() {

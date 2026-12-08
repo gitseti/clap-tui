@@ -16,6 +16,11 @@ The TUI SHALL maintain a visible sidebar window that keeps the selected command 
 - **THEN** the sidebar window and selection are clamped to the filtered result set
 - **AND** any remaining selected command is rendered within the visible sidebar window
 
+#### Scenario: Search matches no commands
+- **WHEN** a search query leaves no command rows
+- **THEN** the selected command stays unchanged, so the form keeps showing it
+- **AND** the sidebar shows an empty state naming the query instead of a blank list
+
 ### Requirement: Sidebar scrolling follows sidebar-directed pointer input
 The TUI SHALL apply pointer scrolling over the sidebar to the sidebar command list instead of the main form.
 
